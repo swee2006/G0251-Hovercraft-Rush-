@@ -494,3 +494,69 @@
       // Rhythmic airlock doors: minimum center gap stays >= 88px so it is always passable
       const maxDoorW = (TRACK_W - 88) * 0.5;
       const minDoorW = 54;
+      run.obstacles.push({
+        kind: 'pinchLeft',
+        waveId,
+        x: TRACK_LEFT,
+        y: spawnY,
+        w: minDoorW,
+        minW: minDoorW,
+        maxW: maxDoorW,
+        h: 30,
+        freq: 2.3 + progress * 0.8,
+        phase: idx * 0.9,
+        moving: true,
+        passed: false
+      });
+      run.obstacles.push({
+        kind: 'pinchRight',
+        waveId,
+        x: TRACK_RIGHT - minDoorW,
+        y: spawnY,
+        w: minDoorW,
+        minW: minDoorW,
+        maxW: maxDoorW,
+        h: 30,
+        freq: 2.3 + progress * 0.8,
+        phase: idx * 0.9,
+        moving: true,
+        passed: false
+      });
+      spawnOrb(GAME_W * 0.5, spawnY + 15);
+    }
+  }
+
+  // ==================== PARTICLES & POPUPS ====================
+  function emitParticles(x, y, count, color, speedMin, speedMax, life = 0.45, size = 3.2) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = randRange(speedMin, speedMax);
+      run.particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        life,
+        maxLife: life,
+        color,
+        size: size * randRange(0.7, 1.3)
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color = '#38e8ff') {
+    run.popups.push({
+      x: clamp(x, TRACK_LEFT + 44, TRACK_RIGHT - 44),
+      y,
+      text,
+      color,
+      life: 0.85,
+      maxLife: 0.85
+    });
+  }
+
+  // ==================== FORMATTING & HUD ====================
+  function formatTime(sec) {
+    const clamped = Math.max(0, sec);
+    const mins = Math.floor(clamped / 60);
+    const secs = Math.floor(clamped % 60);
