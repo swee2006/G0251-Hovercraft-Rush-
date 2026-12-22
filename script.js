@@ -107,3 +107,73 @@
 
   const touchLeft = document.getElementById('touchLeft');
   const touchRight = document.getElementById('touchRight');
+  const touchBoost = document.getElementById('touchBoost');
+  const touchBrake = document.getElementById('touchBrake');
+
+  // ==================== AUDIO SYNTHESIZER ====================
+  const SoundFX = (() => {
+    let audioCtx = null;
+    let muted = false;
+
+    function ensureCtx() {
+      if (muted) return null;
+      if (!audioCtx) {
+        const AudioCtor = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtor) {
+          audioCtx = new AudioCtor();
+        }
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function playTone(freq, endFreq, duration, type = 'sine', gainVal = 0.08, delay = 0) {
+      const ac = ensureCtx();
+      if (!ac) return;
+      const now = ac.currentTime + delay;
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq !== freq) {
+        osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + duration);
+      }
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.linearRampToValueAtTime(gainVal, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      osc.connect(gain);
+      gain.connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    }
+
+    return {
+      isMuted: () => muted,
+      toggleMute() {
+        muted = !muted;
+        muteIcon.textContent = muted ? '🔇' : '🔊';
+        return muted;
+      },
+      unlock: ensureCtx,
+      start() {
+        playTone(420, 640, 0.12, 'triangle', 0.09, 0);
+        playTone(640, 880, 0.16, 'triangle', 0.09, 0.08);
+      },
+      pickup() {
+        playTone(660, 990, 0.09, 'sine', 0.08, 0);
+        playTone(990, 1320, 0.12, 'sine', 0.07, 0.06);
+      },
+      boost() {
+        playTone(220, 620, 0.22, 'sawtooth', 0.05, 0);
+      },
+      wall() {
+        playTone(180, 95, 0.08, 'square', 0.04, 0);
+      },
+      hit() {
+        playTone(170, 48, 0.28, 'sawtooth', 0.12, 0);
+        playTone(110, 40, 0.24, 'square', 0.09, 0.02);
+      },
+      win() {
+        playTone(523.25, 523.25, 0.12, 'triangle', 0.09, 0);
