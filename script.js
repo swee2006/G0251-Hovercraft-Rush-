@@ -706,3 +706,185 @@
     loseScore.textContent = Math.floor(run.score).toLocaleString();
     loseProgress.textContent = `${pct}%`;
     loseTime.textContent = formatTime(run.elapsed);
+    loseBestScore.textContent = bestScore.toLocaleString();
+
+    hideAllOverlays();
+    loseScreen.classList.remove('hidden');
+  }
+
+  // ==================== COLLISION HELPERS ====================
+  function rectIntersects(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
+  function circleIntersectsRect(cx, cy, r, rx, ry, rw, rh) {
+    const closestX = clamp(cx, rx, rx + rw);
+    const closestY = clamp(cy, ry, ry + rh);
+    const dx = cx - closestX;
+    const dy = cy - closestY;
+    return dx * dx + dy * dy <= r * r;
+  }
+
+  function damageCraft(hitX, hitY) {
+    if (run.invulnTimer > 0) return;
+    run.shields = Math.max(0, run.shields - 1);
+    run.invulnTimer = 1.15;
+    run.shakeTimer = 0.3;
+    run.flashTimer = 0.2;
+    run.combo = 1;
+    run.boostPadTimer = 0;
+    run.speed = run.cfg.baseSpeed * 0.55;
+
+    SoundFX.hit();
+    emitParticles(hitX, hitY, 24, '#ff476f', 70, 260, 0.55, 4);
+    emitParticles(hitX, hitY, 12, '#ffb830', 40, 170, 0.45, 3);
+    addPopup(run.craft.x, run.craft.y - 34, 'SHIELD HIT!', '#ff6b8b');
+
+    if (run.shields <= 0) {
+      triggerLose('HULL BREACHED', 'Your hovercraft absorbed too many obstacle impacts.');
+    }
+  }
+
+  // ==================== UPDATE LOOP ====================
+  function updatePlaying(dt) {
+    const cfg = run.cfg;
+    const craft = run.craft;
+
+    // Timers
+    run.elapsed += dt;
+    if (cfg.hasTimerLimit) {
+      run.timeLeft -= dt;
+      if (run.timeLeft <= 0) {
+        run.timeLeft = 0;
+        updateHUD();
+        triggerLose('TIME EXPIRED', 'The countdown reached zero before the finish gate.');
+        return;
+      }
+    }
+
+    if (run.invulnTimer > 0) run.invulnTimer = Math.max(0, run.invulnTimer - dt);
+    if (run.shakeTimer > 0) run.shakeTimer = Math.max(0, run.shakeTimer - dt);
+    if (run.flashTimer > 0) run.flashTimer = Math.max(0, run.flashTimer - dt);
+    if (run.boostPadTimer > 0) run.boostPadTimer = Math.max(0, run.boostPadTimer - dt);
+    if (run.wallCooldown > 0) run.wallCooldown = Math.max(0, run.wallCooldown - dt);
+
+    // Input aggregation
+    const steerLeft = keys.left || touchState.left;
+    const steerRight = keys.right || touchState.right;
+    const wantBoost = keys.up || touchState.boost || run.boostPadTimer > 0;
+    const wantBrake = (keys.down || touchState.brake) && run.boostPadTimer <= 0;
+
+    let steerDir = 0;
+    if (steerLeft && !steerRight) steerDir = -1;
+    else if (steerRight && !steerLeft) steerDir = 1;
+
+    // Hovercraft lateral steering physics
+    const maxLatSpeed = run.level === 2 ? 395 : 355;
+    const steerAccel = run.level === 2 ? 2350 : 2100;
+
+    if (canvasPointerDrag.active && canvasPointerDrag.targetX !== null && steerDir === 0) {
+      const diff = clamp(canvasPointerDrag.targetX, TRACK_LEFT + 20, TRACK_RIGHT - 20) - craft.x;
+      const desiredVx = clamp(diff * 10.5, -maxLatSpeed, maxLatSpeed);
+      craft.vx += (desiredVx - craft.vx) * Math.min(1, dt * 16);
+    } else if (steerDir !== 0) {
+      // Snappier counter-steer when reversing momentum
+      const reversing = (steerDir < 0 && craft.vx > 0) || (steerDir > 0 && craft.vx < 0);
+      const accel = reversing ? steerAccel * 1.65 : steerAccel;
+      craft.vx += steerDir * accel * dt;
+      craft.vx = clamp(craft.vx, -maxLatSpeed, maxLatSpeed);
+    } else {
+      // Smooth hover damping
+      const damping = Math.exp(-9.5 * dt);
+      craft.vx *= damping;
+      if (Math.abs(craft.vx) < 4) craft.vx = 0;
+    }
+
+    craft.x += craft.vx * dt;
+    craft.hoverPhase += dt * 7.5;
+
+    // Forward speed & smooth transition
+    let targetSpeed = cfg.baseSpeed;
+    if (wantBoost) targetSpeed = cfg.boostSpeed + (run.boostPadTimer > 0 ? 70 : 0);
+    else if (wantBrake) targetSpeed = cfg.brakeSpeed;
+
+    run.speed += (targetSpeed - run.speed) * Math.min(1, dt * 6.5);
+
+    // Subtle vertical craft shift when boosting or braking
+    const targetCraftY = GAME_H - 126 + (wantBoost ? -14 : wantBrake ? 12 : 0);
+    craft.y += (targetCraftY - craft.y) * Math.min(1, dt * 8);
+
+    // Bank tilt angle
+    const targetTilt = (craft.vx / maxLatSpeed) * 0.27;
+    craft.tilt += (targetTilt - craft.tilt) * Math.min(1, dt * 14);
+
+    // Side guardrail bounce & sparks
+    const halfVisualW = 18;
+    if (craft.x - halfVisualW < TRACK_LEFT) {
+      craft.x = TRACK_LEFT + halfVisualW;
+      craft.vx = Math.abs(craft.vx) * 0.45 + 75;
+      if (run.wallCooldown <= 0) {
+        run.wallCooldown = 0.22;
+        SoundFX.wall();
+        emitParticles(TRACK_LEFT + 3, craft.y, 8, '#38e8ff', 40, 140, 0.28, 2.5);
+      }
+    } else if (craft.x + halfVisualW > TRACK_RIGHT) {
+      craft.x = TRACK_RIGHT - halfVisualW;
+      craft.vx = -Math.abs(craft.vx) * 0.45 - 75;
+      if (run.wallCooldown <= 0) {
+        run.wallCooldown = 0.22;
+        SoundFX.wall();
+        emitParticles(TRACK_RIGHT - 3, craft.y, 8, '#38e8ff', 40, 140, 0.28, 2.5);
+      }
+    }
+
+    // Distance & score accumulation
+    const dy = run.speed * dt;
+    run.distance += dy;
+    run.score += dy * 0.045 * (wantBoost ? 1.25 : 1);
+
+    // Engine thruster particles
+    if (Math.random() < (wantBoost ? 0.95 : 0.65)) {
+      const exhaustColor = wantBoost ? '#18f2b2' : '#38e8ff';
+      const spread = 8;
+      run.particles.push({
+        x: craft.x - spread + randRange(-2, 2),
+        y: craft.y + 24,
+        vx: randRange(-18, 18),
+        vy: randRange(95, 175),
+        life: 0.22,
+        maxLife: 0.22,
+        color: exhaustColor,
+        size: wantBoost ? 3.8 : 2.7
+      });
+      run.particles.push({
+        x: craft.x + spread + randRange(-2, 2),
+        y: craft.y + 24,
+        vx: randRange(-18, 18),
+        vy: randRange(95, 175),
+        life: 0.22,
+        maxLife: 0.22,
+        color: exhaustColor,
+        size: wantBoost ? 3.8 : 2.7
+      });
+    }
+
+    // Spawn obstacle waves until near the finish line
+    if (run.distance >= run.nextWaveDist && run.distance < cfg.totalDistance - 680) {
+      spawnWave();
+      run.nextWaveDist = run.distance + cfg.waveSpacing;
+    }
+
+    // Spawn finish line gate when approaching totalDistance
+    if (!run.finishSpawned && run.distance >= cfg.totalDistance - (GAME_H - craft.y)) {
+      run.finishSpawned = true;
+      const remainingToFinish = cfg.totalDistance - run.distance;
+      run.finishY = craft.y - remainingToFinish;
+    }
+
+    if (run.finishSpawned) {
+      run.finishY += dy;
+      if (run.finishY >= craft.y - 12) {
+        triggerWin();
+        return;
+      }
+    }
