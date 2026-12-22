@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Hovercraft Rush</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Background ambient glow -->
+    <div class="ambient-bg" aria-hidden="true"></div>
+
+    <main class="game-frame" id="gameFrame">
+      <!-- Top HUD -->
+      <header class="hud" id="hud" aria-label="Game status">
+        <div class="hud-row hud-top">
+          <div class="hud-badge level-badge" id="hudLevel">LVL 1 · TRAINING</div>
+          <div class="hud-stat score-box">
+            <span class="hud-label">SCORE</span>
+            <span class="hud-value" id="hudScore">0</span>
+            <span class="combo-pill hidden" id="hudCombo">x1</span>
+          </div>
+          <div class="hud-stat timer-box" id="timerBox">
+            <span class="hud-label" id="hudTimerLabel">TIME</span>
+            <span class="hud-value" id="hudTimer">00:00.0</span>
+          </div>
+          <div class="hud-actions">
+            <button class="icon-btn" id="btnMute" type="button" title="Toggle Sound" aria-label="Toggle Sound">
+              <span id="muteIcon">🔊</span>
+            </button>
+            <button class="icon-btn" id="btnPause" type="button" title="Pause Game" aria-label="Pause Game">
+              <span>❚❚</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="hud-row hud-bottom">
+          <div class="shield-group" aria-label="Hull Shield Integrity">
+            <span class="hud-label">SHIELD</span>
+            <div class="shield-pips" id="hudShields">
+              <span class="shield-pip active"></span>
+              <span class="shield-pip active"></span>
+              <span class="shield-pip active"></span>
+            </div>
+          </div>
+
+          <div class="progress-group" aria-label="Track Progress">
+            <div class="progress-meta">
+              <span class="hud-label" id="hudModeHint">NO TIME LIMIT</span>
+              <span class="hud-pct" id="hudProgressPct">0%</span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="hudProgressBar"></div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Canvas Stage -->
