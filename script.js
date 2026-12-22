@@ -668,3 +668,41 @@
 
     if (run.level === 1) {
       winKicker.textContent = 'SECTOR 1 CLEARED';
+      winTitle.textContent = 'TRAINING COMPLETE!';
+      winSubtitle.textContent = 'Ready for moving drones and the race clock in Level 2.';
+      btnNextLevel.classList.remove('hidden');
+    } else {
+      winKicker.textContent = 'CHAMPIONSHIP VICTORY';
+      winTitle.textContent = 'GAUNTLET CONQUERED!';
+      winSubtitle.textContent = timeBonus > 0
+        ? `Finished with ${run.timeLeft.toFixed(1)}s left (+${timeBonus} time bonus).`
+        : 'Masterful piloting through every moving gate!';
+      btnNextLevel.classList.add('hidden');
+    }
+
+    winScore.textContent = Math.floor(run.score).toLocaleString();
+    winTime.textContent = formatTime(run.elapsed);
+    winOrbs.textContent = String(run.orbsCollected);
+    winShieldBonus.textContent = `+${shieldBonus + timeBonus}`;
+    winRecordBanner.classList.toggle('hidden', !isNewRecord);
+
+    hideAllOverlays();
+    winScreen.classList.remove('hidden');
+  }
+
+  function triggerLose(title, subtitle) {
+    if (gameState !== 'playing') return;
+    gameState = 'lose';
+    SoundFX.lose();
+
+    if (run.score > bestScore) {
+      bestScore = Math.floor(run.score);
+      saveBestScore(bestScore);
+    }
+
+    const pct = Math.min(100, Math.floor((run.distance / run.cfg.totalDistance) * 100));
+    loseTitle.textContent = title;
+    loseSubtitle.textContent = subtitle;
+    loseScore.textContent = Math.floor(run.score).toLocaleString();
+    loseProgress.textContent = `${pct}%`;
+    loseTime.textContent = formatTime(run.elapsed);
