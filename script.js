@@ -1058,3 +1058,119 @@
     ctx.fillRect(TRACK_LEFT, 0, TRACK_W, GAME_H);
 
     // Moving horizontal perspective grid lines
+    const gridSpacing = 74;
+    const gridOffset = scrollDist % gridSpacing;
+    ctx.strokeStyle = levelCfg.id === 2
+      ? 'rgba(255, 71, 111, 0.10)'
+      : 'rgba(56, 232, 255, 0.09)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let y = gridOffset; y < GAME_H; y += gridSpacing) {
+      ctx.moveTo(TRACK_LEFT, y);
+      ctx.lineTo(TRACK_RIGHT, y);
+    }
+    ctx.stroke();
+
+    // Subtle 3-lane vertical guides
+    ctx.strokeStyle = 'rgba(148, 184, 230, 0.09)';
+    ctx.setLineDash([18, 22]);
+    ctx.lineDashOffset = -(scrollDist % 40);
+    ctx.beginPath();
+    const lane1 = TRACK_LEFT + TRACK_W / 3;
+    const lane2 = TRACK_LEFT + (TRACK_W * 2) / 3;
+    ctx.moveTo(lane1, 0);
+    ctx.lineTo(lane1, GAME_H);
+    ctx.moveTo(lane2, 0);
+    ctx.lineTo(lane2, GAME_H);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Speed chevrons on track floor
+    const chevSpacing = 220;
+    const chevStart = (scrollDist % chevSpacing) - chevSpacing;
+    ctx.strokeStyle = levelCfg.id === 2
+      ? 'rgba(255, 71, 111, 0.09)'
+      : 'rgba(56, 232, 255, 0.08)';
+    ctx.lineWidth = 3;
+    for (let y = chevStart; y < GAME_H + 40; y += chevSpacing) {
+      ctx.beginPath();
+      ctx.moveTo(GAME_W * 0.5 - 32, y + 18);
+      ctx.lineTo(GAME_W * 0.5, y);
+      ctx.lineTo(GAME_W * 0.5 + 32, y + 18);
+      ctx.stroke();
+    }
+
+    // Glowing side energy guardrails
+    const railColor = levelCfg.accent;
+    ctx.fillStyle = railColor;
+    ctx.shadowColor = railColor;
+    ctx.shadowBlur = 14;
+    ctx.fillRect(TRACK_LEFT - 4, 0, 4, GAME_H);
+    ctx.fillRect(TRACK_RIGHT, 0, 4, GAME_H);
+    ctx.shadowBlur = 0;
+
+    // Animated guardrail pylons
+    const pylonSpacing = 92;
+    const pylonOffset = scrollDist % pylonSpacing;
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    for (let y = pylonOffset; y < GAME_H; y += pylonSpacing) {
+      ctx.fillRect(TRACK_LEFT - 9, y, 5, 16);
+      ctx.fillRect(TRACK_RIGHT + 4, y, 5, 16);
+    }
+
+    if (!run) {
+      ctx.restore();
+      return;
+    }
+
+    // Draw Boost Pads
+    for (let i = 0; i < run.boostPads.length; i++) {
+      const pad = run.boostPads[i];
+      ctx.save();
+      ctx.fillStyle = 'rgba(24, 242, 178, 0.16)';
+      ctx.strokeStyle = '#18f2b2';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(pad.x, pad.y, pad.w, pad.h, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated triple chevrons
+      const pulse = (run.elapsed * 6) % 1;
+      ctx.strokeStyle = '#6bffd7';
+      ctx.lineWidth = 2.5;
+      for (let c = 0; c < 3; c++) {
+        const cy = pad.y + 18 + c * 17 - pulse * 6;
+        ctx.beginPath();
+        ctx.moveTo(pad.x + 12, cy + 9);
+        ctx.lineTo(pad.x + pad.w * 0.5, cy);
+        ctx.lineTo(pad.x + pad.w - 12, cy + 9);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Draw Finish Gate
+    if (run.finishSpawned) {
+      drawFinishLine(run.finishY);
+    }
+
+    // Draw Energy Orbs
+    for (let i = 0; i < run.orbs.length; i++) {
+      const orb = run.orbs[i];
+      const bob = Math.sin(orb.phase) * 2.5;
+      ctx.save();
+      ctx.translate(orb.x, orb.y + bob);
+      ctx.shadowColor = '#38e8ff';
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = '#38e8ff';
+      ctx.beginPath();
+      ctx.moveTo(0, -11);
+      ctx.lineTo(9, 0);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(-9, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
