@@ -1174,3 +1174,386 @@
 
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Draw Obstacles
+    for (let i = 0; i < run.obstacles.length; i++) {
+      drawObstacle(run.obstacles[i]);
+    }
+
+    // Draw Particles
+    for (let i = 0; i < run.particles.length; i++) {
+      const p = run.particles[i];
+      const alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Draw Player Hovercraft
+    drawHovercraft(run.craft);
+
+    // Draw Floating Popups
+    ctx.textAlign = 'center';
+    ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+    for (let i = 0; i < run.popups.length; i++) {
+      const pop = run.popups[i];
+      ctx.globalAlpha = clamp(pop.life / pop.maxLife, 0, 1);
+      ctx.fillStyle = pop.color;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 6;
+      ctx.fillText(pop.text, pop.x, pop.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+
+    // Red impact vignette flash
+    if (run.flashTimer > 0) {
+      ctx.fillStyle = `rgba(255, 71, 111, ${(run.flashTimer / 0.2) * 0.28})`;
+      ctx.fillRect(0, 0, GAME_W, GAME_H);
+    }
+
+    ctx.restore();
+  }
+
+  function drawFinishLine(y) {
+    ctx.save();
+    const sq = 16;
+    const cols = Math.ceil(TRACK_W / sq);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < cols; c++) {
+        const x = TRACK_LEFT + c * sq;
+        const w = Math.min(sq, TRACK_RIGHT - x);
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#101b33';
+        ctx.fillRect(x, y + r * sq, w, sq);
+      }
+    }
+    ctx.fillStyle = 'rgba(24, 242, 178, 0.9)';
+    ctx.shadowColor = '#18f2b2';
+    ctx.shadowBlur = 16;
+    ctx.fillRect(TRACK_LEFT, y - 4, TRACK_W, 4);
+    ctx.fillRect(TRACK_LEFT, y + sq * 2, TRACK_W, 4);
+
+    ctx.font = '900 14px "Segoe UI", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#18f2b2';
+    ctx.fillText('FINISH GATE', GAME_W * 0.5, y - 12);
+    ctx.restore();
+  }
+
+  function drawObstacle(ob) {
+    ctx.save();
+    if (ob.kind === 'circle') {
+      // Plasma pylon
+      ctx.shadowColor = '#ff7a45';
+      ctx.shadowBlur = 14;
+      const grad = ctx.createRadialGradient(ob.x - 4, ob.y - 4, 3, ob.x, ob.y, ob.r);
+      grad.addColorStop(0, '#ffd17a');
+      grad.addColorStop(0.55, '#ff5a5f');
+      grad.addColorStop(1, '#581226');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(ob.x, ob.y, ob.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffadc0';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+      return;
+    }
+
+    // Moving rail indicator for Level 2 movers
+    if (ob.moving && ob.kind === 'rect') {
+      ctx.strokeStyle = 'rgba(255, 184, 48, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(TRACK_LEFT + 10, ob.y + ob.h * 0.5);
+      ctx.lineTo(TRACK_RIGHT - 10, ob.y + ob.h * 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const isMover = ob.moving;
+    const fillPrimary = isMover ? '#ff3f6c' : ob.isIsland ? '#425bff' : '#d6336c';
+    const strokeNeon = isMover ? '#ffb830' : ob.isIsland ? '#63a4ff' : '#ff7aa8';
+
+    ctx.shadowColor = strokeNeon;
+    ctx.shadowBlur = isMover ? 14 : 9;
+    ctx.fillStyle = '#1c112a';
+    ctx.strokeStyle = strokeNeon;
+    ctx.lineWidth = 2;
+
+    ctx.beginPath();
+    ctx.roundRect(ob.x, ob.y, ob.w, ob.h, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner hazard bar
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = fillPrimary;
+    if (ob.w > 18) {
+      ctx.beginPath();
+      ctx.roundRect(ob.x + 5, ob.y + 5, ob.w - 10, ob.h - 10, 4);
+      ctx.fill();
+    }
+
+    // Hazard stripe / drone core detail
+    if (isMover) {
+      ctx.fillStyle = '#ffe08a';
+      const cx = ob.x + ob.w * 0.5;
+      const cy = ob.y + ob.h * 0.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function drawHovercraft(craft) {
+    // Blink during invulnerability
+    if (run.invulnTimer > 0 && Math.floor(run.invulnTimer * 16) % 2 === 0) {
+      return;
+    }
+
+    const hoverBob = Math.sin(craft.hoverPhase) * 2.2;
+    const boosting = keys.up || touchState.boost || run.boostPadTimer > 0;
+
+    ctx.save();
+    ctx.translate(craft.x, craft.y + hoverBob);
+    ctx.rotate(craft.tilt);
+
+    // Shadow on track
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(0, 10, 18, 22, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hover underglow ring
+    ctx.strokeStyle = boosting ? 'rgba(24, 242, 178, 0.55)' : 'rgba(56, 232, 255, 0.42)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(0, 4, 21, 24, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Twin engine thruster flames
+    const flameLen = boosting ? 20 + Math.random() * 8 : 11 + Math.random() * 4;
+    ctx.fillStyle = boosting ? '#18f2b2' : '#38e8ff';
+    ctx.shadowColor = boosting ? '#18f2b2' : '#38e8ff';
+    ctx.shadowBlur = 12;
+
+    for (const ex of [-8, 8]) {
+      ctx.beginPath();
+      ctx.moveTo(ex - 3.5, 19);
+      ctx.lineTo(ex, 19 + flameLen);
+      ctx.lineTo(ex + 3.5, 19);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+
+    // Main delta hovercraft hull
+    const hullGrad = ctx.createLinearGradient(0, -25, 0, 22);
+    hullGrad.addColorStop(0, '#eefaff');
+    hullGrad.addColorStop(0.5, '#63d8ff');
+    hullGrad.addColorStop(1, '#125488');
+
+    ctx.fillStyle = hullGrad;
+    ctx.strokeStyle = '#aef3ff';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, -26);
+    ctx.lineTo(17, 10);
+    ctx.lineTo(13, 21);
+    ctx.lineTo(6, 17);
+    ctx.lineTo(-6, 17);
+    ctx.lineTo(-13, 21);
+    ctx.lineTo(-17, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Wing accent fins
+    ctx.fillStyle = boosting ? '#18f2b2' : '#ff476f';
+    ctx.fillRect(-15, 7, 4, 9);
+    ctx.fillRect(11, 7, 4, 9);
+
+    // Cockpit canopy
+    const canopyGrad = ctx.createLinearGradient(0, -14, 0, 6);
+    canopyGrad.addColorStop(0, '#091b33');
+    canopyGrad.addColorStop(1, '#1e78b4');
+    ctx.fillStyle = canopyGrad;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 5.5, 10.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Invulnerability energy shield bubble
+    if (run.invulnTimer > 0) {
+      ctx.strokeStyle = 'rgba(56, 232, 255, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 29, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  // ==================== MAIN ANIMATION LOOP ====================
+  function frame(timestamp) {
+    if (!lastFrameTime) lastFrameTime = timestamp;
+    const rawDt = (timestamp - lastFrameTime) / 1000;
+    lastFrameTime = timestamp;
+    const dt = Math.min(rawDt, 0.05);
+
+    updateAmbient(dt);
+
+    if (gameState === 'playing' && run) {
+      updatePlaying(dt);
+    }
+
+    const scrollDist = run ? run.distance : (timestamp * 0.14);
+    const activeCfg = run ? run.cfg : LEVELS[selectedLevel];
+    drawBackground(scrollDist, activeCfg);
+
+    requestAnimationFrame(frame);
+  }
+
+  // ==================== INPUT HANDLERS ====================
+  window.addEventListener('keydown', (e) => {
+    const code = e.code;
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) {
+      e.preventDefault();
+    }
+
+    if (code === 'ArrowLeft' || code === 'KeyA') keys.left = true;
+    if (code === 'ArrowRight' || code === 'KeyD') keys.right = true;
+    if (code === 'ArrowUp' || code === 'KeyW') keys.up = true;
+    if (code === 'ArrowDown' || code === 'KeyS') keys.down = true;
+
+    if (code === 'KeyP' || code === 'Escape') {
+      if (gameState === 'playing') pauseGame();
+      else if (gameState === 'paused') resumeGame();
+    } else if (code === 'Enter' || code === 'Space') {
+      if (gameState === 'start') startLevel(selectedLevel);
+      else if (gameState === 'paused') resumeGame();
+      else if (gameState === 'win') {
+        if (run && run.level === 1) startLevel(2);
+        else startLevel(run ? run.level : 1);
+      } else if (gameState === 'lose') {
+        startLevel(run ? run.level : selectedLevel);
+      }
+    }
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const code = e.code;
+    if (code === 'ArrowLeft' || code === 'KeyA') keys.left = false;
+    if (code === 'ArrowRight' || code === 'KeyD') keys.right = false;
+    if (code === 'ArrowUp' || code === 'KeyW') keys.up = false;
+    if (code === 'ArrowDown' || code === 'KeyS') keys.down = false;
+  });
+
+  window.addEventListener('blur', () => {
+    keys.left = keys.right = keys.up = keys.down = false;
+    touchState.left = touchState.right = touchState.boost = touchState.brake = false;
+    canvasPointerDrag.active = false;
+  });
+
+  // Bind touch control buttons cleanly with multi-touch pointer support
+  function bindTouchButton(btn, keyName) {
+    const activePointers = new Set();
+
+    const press = (e) => {
+      e.preventDefault();
+      SoundFX.unlock();
+      activePointers.add(e.pointerId);
+      touchState[keyName] = true;
+      btn.classList.add('pressed');
+    };
+
+    const release = (e) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) {
+        touchState[keyName] = false;
+        btn.classList.remove('pressed');
+      }
+    };
+
+    btn.addEventListener('pointerdown', press);
+    btn.addEventListener('pointerup', release);
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('pointerleave', release);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  bindTouchButton(touchLeft, 'left');
+  bindTouchButton(touchRight, 'right');
+  bindTouchButton(touchBoost, 'boost');
+  bindTouchButton(touchBrake, 'brake');
+
+  // Direct finger/pointer drag on canvas for intuitive mobile steering
+  canvas.addEventListener('pointerdown', (e) => {
+    if (gameState !== 'playing') return;
+    SoundFX.unlock();
+    canvasPointerDrag.active = true;
+    canvasPointerDrag.pointerId = e.pointerId;
+    canvasPointerDrag.targetX = clientToGameX(e.clientX);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (!canvasPointerDrag.active || e.pointerId !== canvasPointerDrag.pointerId) return;
+    canvasPointerDrag.targetX = clientToGameX(e.clientX);
+  });
+
+  function stopCanvasDrag(e) {
+    if (e.pointerId === canvasPointerDrag.pointerId) {
+      canvasPointerDrag.active = false;
+      canvasPointerDrag.pointerId = null;
+      canvasPointerDrag.targetX = null;
+    }
+  }
+  canvas.addEventListener('pointerup', stopCanvasDrag);
+  canvas.addEventListener('pointercancel', stopCanvasDrag);
+
+  // ==================== BUTTON WIRING ====================
+  selectLevel1.addEventListener('click', () => selectMenuLevel(1));
+  selectLevel2.addEventListener('click', () => selectMenuLevel(2));
+
+  btnStart.addEventListener('click', () => startLevel(selectedLevel));
+  btnPause.addEventListener('click', () => {
+    if (gameState === 'playing') pauseGame();
+    else if (gameState === 'paused') resumeGame();
+  });
+
+  btnMute.addEventListener('click', () => {
+    SoundFX.toggleMute();
+  });
+
+  btnResume.addEventListener('click', resumeGame);
+  btnPauseRestart.addEventListener('click', () => startLevel(run ? run.level : selectedLevel));
+  btnPauseMenu.addEventListener('click', showStartMenu);
+
+  btnNextLevel.addEventListener('click', () => startLevel(2));
+  btnWinRestart.addEventListener('click', () => startLevel(run ? run.level : 1));
+  btnWinMenu.addEventListener('click', showStartMenu);
+
+  btnLoseRestart.addEventListener('click', () => startLevel(run ? run.level : selectedLevel));
+  btnLoseMenu.addEventListener('click', showStartMenu);
+
+  // ==================== BOOTSTRAP ====================
+  resizeCanvas();
+  showStartMenu();
+  requestAnimationFrame(frame);
+})();
