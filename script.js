@@ -288,3 +288,37 @@
       particles: [],
       popups: []
     };
+  }
+
+  // ==================== RESIZE & COORDINATE MAPPING ====================
+  function resizeCanvas() {
+    const rect = canvasStage.getBoundingClientRect();
+    const w = Math.max(240, Math.floor(rect.width));
+    const h = Math.max(240, Math.floor(rect.height));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    canvas.width = Math.floor(w * dpr);
+    canvas.height = Math.floor(h * dpr);
+
+    const scale = Math.min(w / GAME_W, h / GAME_H);
+    const offsetX = (w - GAME_W * scale) * 0.5;
+    const offsetY = (h - GAME_H * scale) * 0.5;
+
+    viewTransform.width = w;
+    viewTransform.height = h;
+    viewTransform.scale = scale;
+    viewTransform.offsetX = offsetX;
+    viewTransform.offsetY = offsetY;
+    viewTransform.dpr = dpr;
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(resizeCanvas);
+    ro.observe(canvasStage);
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function clientToGameX(clientX) {
+    const rect = canvas.getBoundingClientRect();
+    const localX = clientX - rect.left;
+    return (localX - viewTransform.offsetX) / viewTransform.scale;
