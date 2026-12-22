@@ -560,3 +560,111 @@
     const clamped = Math.max(0, sec);
     const mins = Math.floor(clamped / 60);
     const secs = Math.floor(clamped % 60);
+    const tenths = Math.floor((clamped * 10) % 10);
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${tenths}`;
+  }
+
+  function updateHUD() {
+    if (!run) return;
+    hudLevel.textContent = run.cfg.badge;
+    hudLevel.classList.toggle('level-2', run.level === 2);
+
+    hudScore.textContent = Math.floor(run.score).toLocaleString();
+    if (run.combo > 1) {
+      hudCombo.textContent = `x${run.combo}`;
+      hudCombo.classList.remove('hidden');
+    } else {
+      hudCombo.classList.add('hidden');
+    }
+
+    if (run.cfg.hasTimerLimit) {
+      hudTimerLabel.textContent = 'LEFT';
+      hudTimer.textContent = formatTime(run.timeLeft);
+      timerBox.classList.toggle('warning', run.timeLeft <= 15 && run.timeLeft > 8);
+      timerBox.classList.toggle('critical', run.timeLeft <= 8);
+    } else {
+      hudTimerLabel.textContent = 'TIME';
+      hudTimer.textContent = formatTime(run.elapsed);
+      timerBox.classList.remove('warning', 'critical');
+    }
+
+    hudModeHint.textContent = run.cfg.modeHint;
+    const pct = Math.min(100, Math.floor((run.distance / run.cfg.totalDistance) * 100));
+    hudProgressPct.textContent = `${pct}%`;
+    hudProgressBar.style.width = `${pct}%`;
+
+    const pips = hudShields.querySelectorAll('.shield-pip');
+    pips.forEach((pip, i) => {
+      pip.classList.toggle('active', i < run.shields);
+      pip.classList.toggle('low', run.shields === 1);
+    });
+  }
+
+  // ==================== OVERLAY & STATE TRANSITIONS ====================
+  function hideAllOverlays() {
+    startScreen.classList.add('hidden');
+    pauseScreen.classList.add('hidden');
+    winScreen.classList.add('hidden');
+    loseScreen.classList.add('hidden');
+  }
+
+  function selectMenuLevel(lvl) {
+    selectedLevel = lvl;
+    selectLevel1.classList.toggle('selected', lvl === 1);
+    selectLevel2.classList.toggle('selected', lvl === 2);
+  }
+
+  function showStartMenu() {
+    gameState = 'start';
+    bestScore = loadBestScore();
+    startBestScore.textContent = bestScore.toLocaleString();
+    run = createRunState(selectedLevel);
+    updateHUD();
+    hideAllOverlays();
+    startScreen.classList.remove('hidden');
+  }
+
+  function startLevel(levelNum) {
+    SoundFX.unlock();
+    SoundFX.start();
+    selectedLevel = levelNum;
+    selectMenuLevel(levelNum);
+    run = createRunState(levelNum);
+    gameState = 'playing';
+    hideAllOverlays();
+    updateHUD();
+  }
+
+  function pauseGame() {
+    if (gameState !== 'playing') return;
+    gameState = 'paused';
+    pauseScreen.classList.remove('hidden');
+  }
+
+  function resumeGame() {
+    if (gameState !== 'paused') return;
+    SoundFX.unlock();
+    hideAllOverlays();
+    gameState = 'playing';
+  }
+
+  function triggerWin() {
+    if (gameState !== 'playing') return;
+    gameState = 'win';
+    SoundFX.win();
+
+    const shieldBonus = run.shields * 350;
+    const timeBonus = run.cfg.hasTimerLimit ? Math.floor(run.timeLeft * 30) : 0;
+    run.score += shieldBonus + timeBonus;
+
+    let isNewRecord = false;
+    if (run.score > bestScore) {
+      bestScore = Math.floor(run.score);
+      saveBestScore(bestScore);
+      isNewRecord = true;
+    }
+
+    updateHUD();
+
+    if (run.level === 1) {
+      winKicker.textContent = 'SECTOR 1 CLEARED';
