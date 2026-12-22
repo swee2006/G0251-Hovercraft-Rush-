@@ -177,3 +177,114 @@
       },
       win() {
         playTone(523.25, 523.25, 0.12, 'triangle', 0.09, 0);
+        playTone(659.25, 659.25, 0.12, 'triangle', 0.09, 0.1);
+        playTone(783.99, 783.99, 0.14, 'triangle', 0.09, 0.2);
+        playTone(1046.5, 1046.5, 0.3, 'triangle', 0.11, 0.31);
+      },
+      lose() {
+        playTone(340, 240, 0.18, 'sawtooth', 0.08, 0);
+        playTone(230, 120, 0.32, 'sawtooth', 0.09, 0.16);
+      }
+    };
+  })();
+
+  // ==================== STORAGE ====================
+  function loadBestScore() {
+    try {
+      const val = Number(localStorage.getItem(STORAGE_KEY) || 0);
+      return Number.isFinite(val) ? val : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  function saveBestScore(score) {
+    try {
+      localStorage.setItem(STORAGE_KEY, String(Math.floor(score)));
+    } catch {
+      // Ignore storage failures in restricted contexts
+    }
+  }
+
+  // ==================== GAME STATE ====================
+  let gameState = 'start'; // 'start' | 'playing' | 'paused' | 'win' | 'lose'
+  let selectedLevel = 1;
+  let bestScore = loadBestScore();
+
+  const keys = {
+    left: false,
+    right: false,
+    up: false,
+    down: false
+  };
+
+  const touchState = {
+    left: false,
+    right: false,
+    boost: false,
+    brake: false
+  };
+
+  let canvasPointerDrag = {
+    active: false,
+    pointerId: null,
+    targetX: null
+  };
+
+  const viewTransform = {
+    width: GAME_W,
+    height: GAME_H,
+    scale: 1,
+    offsetX: 0,
+    offsetY: 0,
+    dpr: 1
+  };
+
+  let run = null;
+  let lastFrameTime = 0;
+
+  // Ambient background stars for visual richness even on start screen
+  const stars = Array.from({ length: 58 }, () => ({
+    x: Math.random() * GAME_W,
+    y: Math.random() * GAME_H,
+    size: 0.8 + Math.random() * 1.8,
+    speed: 25 + Math.random() * 85,
+    alpha: 0.2 + Math.random() * 0.6
+  }));
+
+  function createRunState(levelNum) {
+    const cfg = LEVELS[levelNum];
+    return {
+      level: levelNum,
+      cfg,
+      score: 0,
+      combo: 1,
+      orbsCollected: 0,
+      shields: 3,
+      maxShields: 3,
+      elapsed: 0,
+      timeLeft: cfg.hasTimerLimit ? cfg.timeLimit : 0,
+      distance: 0,
+      speed: cfg.baseSpeed,
+      boostPadTimer: 0,
+      wallCooldown: 0,
+      invulnTimer: 0,
+      shakeTimer: 0,
+      flashTimer: 0,
+      nextWaveDist: 380,
+      waveIndex: 0,
+      finishSpawned: false,
+      finishY: -999,
+      craft: {
+        x: GAME_W / 2,
+        y: GAME_H - 126,
+        vx: 0,
+        tilt: 0,
+        hoverPhase: 0
+      },
+      obstacles: [],
+      orbs: [],
+      boostPads: [],
+      particles: [],
+      popups: []
+    };
