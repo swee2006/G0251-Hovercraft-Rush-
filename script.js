@@ -322,3 +322,175 @@
     const rect = canvas.getBoundingClientRect();
     const localX = clientX - rect.left;
     return (localX - viewTransform.offsetX) / viewTransform.scale;
+  }
+
+  // ==================== LEVEL PATTERN GENERATOR ====================
+  function clamp(val, min, max) {
+    return Math.max(min, Math.min(max, val));
+  }
+
+  function randRange(min, max) {
+    return min + Math.random() * (max - min);
+  }
+
+  function spawnOrb(x, y, value = 100) {
+    run.orbs.push({
+      x,
+      y,
+      radius: 10,
+      value,
+      phase: Math.random() * Math.PI * 2,
+      collected: false
+    });
+  }
+
+  function spawnBoostPad(x, y) {
+    run.boostPads.push({
+      x,
+      y,
+      w: 54,
+      h: 72,
+      triggered: false
+    });
+  }
+
+  function spawnWave() {
+    const cfg = run.cfg;
+    const idx = run.waveIndex++;
+    const progress = clamp(run.distance / cfg.totalDistance, 0, 1);
+
+    // Narrow gap shrinks slightly as level progresses
+    const gapW = cfg.gapMax - (cfg.gapMax - cfg.gapMin) * progress;
+    const spawnY = -90;
+    const waveId = idx + 1;
+
+    // Build varied wave pool
+    const types = cfg.allowMovers
+      ? ['gate', 'chicane', 'mover', 'split', 'pinch', 'slalom', 'mover']
+      : ['gate', 'chicane', 'split', 'slalom', 'gate'];
+
+    const pattern = idx === 0 ? 'gate' : types[idx % types.length];
+
+    if (pattern === 'gate') {
+      const margin = 16;
+      const gapX = randRange(TRACK_LEFT + margin, TRACK_RIGHT - margin - gapW);
+      const leftW = gapX - TRACK_LEFT;
+      const rightX = gapX + gapW;
+      const rightW = TRACK_RIGHT - rightX;
+
+      if (leftW > 8) {
+        run.obstacles.push({
+          kind: 'rect',
+          waveId,
+          x: TRACK_LEFT,
+          y: spawnY,
+          w: leftW,
+          h: 28,
+          moving: false,
+          passed: false
+        });
+      }
+      if (rightW > 8) {
+        run.obstacles.push({
+          kind: 'rect',
+          waveId,
+          x: rightX,
+          y: spawnY,
+          w: rightW,
+          h: 28,
+          moving: false,
+          passed: false
+        });
+      }
+      spawnOrb(gapX + gapW * 0.5, spawnY + 14);
+      if (idx % 3 === 1) {
+        spawnBoostPad(gapX + gapW * 0.5 - 27, spawnY - 125);
+      }
+    } else if (pattern === 'chicane') {
+      const goLeftFirst = idx % 2 === 0;
+      const firstGapX = goLeftFirst
+        ? TRACK_LEFT + 18
+        : TRACK_RIGHT - 18 - gapW;
+      const secondGapX = goLeftFirst
+        ? TRACK_RIGHT - 18 - gapW
+        : TRACK_LEFT + 18;
+
+      const addGateAt = (gx, gy, subId) => {
+        const lw = gx - TRACK_LEFT;
+        const rx = gx + gapW;
+        const rw = TRACK_RIGHT - rx;
+        if (lw > 8) {
+          run.obstacles.push({ kind: 'rect', waveId: subId, x: TRACK_LEFT, y: gy, w: lw, h: 26, moving: false, passed: false });
+        }
+        if (rw > 8) {
+          run.obstacles.push({ kind: 'rect', waveId: subId, x: rx, y: gy, w: rw, h: 26, moving: false, passed: false });
+        }
+        spawnOrb(gx + gapW * 0.5, gy + 13);
+      };
+
+      addGateAt(firstGapX, spawnY, waveId * 10 + 1);
+      addGateAt(secondGapX, spawnY - 210, waveId * 10 + 2);
+      run.nextWaveDist += 170;
+    } else if (pattern === 'split') {
+      const centerW = cfg.id === 1 ? 84 : 104;
+      const centerX = TRACK_LEFT + (TRACK_W - centerW) * 0.5 + randRange(-22, 22);
+      run.obstacles.push({
+        kind: 'rect',
+        waveId,
+        x: centerX,
+        y: spawnY - 30,
+        w: centerW,
+        h: 74,
+        moving: false,
+        passed: false,
+        isIsland: true
+      });
+      const leftLaneCenter = (TRACK_LEFT + centerX) * 0.5;
+      const rightLaneCenter = (centerX + centerW + TRACK_RIGHT) * 0.5;
+      spawnOrb(leftLaneCenter, spawnY + 6);
+      spawnBoostPad(rightLaneCenter - 27, spawnY - 28);
+    } else if (pattern === 'slalom') {
+      const dir = idx % 2 === 0 ? 1 : -1;
+      for (let i = 0; i < 3; i++) {
+        const t = i / 2;
+        const px = dir > 0
+          ? TRACK_LEFT + 72 + t * (TRACK_W - 144)
+          : TRACK_RIGHT - 72 - t * (TRACK_W - 144);
+        const py = spawnY - i * 115;
+        run.obstacles.push({
+          kind: 'circle',
+          waveId: waveId * 10 + i,
+          x: px,
+          y: py,
+          r: cfg.id === 1 ? 22 : 25,
+          passed: false
+        });
+        const orbX = px < GAME_W * 0.5 ? px + 76 : px - 76;
+        spawnOrb(clamp(orbX, TRACK_LEFT + 28, TRACK_RIGHT - 28), py);
+      }
+      run.nextWaveDist += 180;
+    } else if (pattern === 'mover') {
+      const droneW = randRange(126, 158);
+      const minX = TRACK_LEFT + 10;
+      const maxX = TRACK_RIGHT - 10 - droneW;
+      const amp = (maxX - minX) * 0.5;
+      const center = (minX + maxX) * 0.5;
+      run.obstacles.push({
+        kind: 'rect',
+        waveId,
+        x: center,
+        baseX: center,
+        amp,
+        freq: 2.0 + progress * 1.15,
+        phase: Math.random() * Math.PI * 2,
+        y: spawnY,
+        w: droneW,
+        h: 30,
+        moving: true,
+        passed: false
+      });
+      spawnOrb(TRACK_LEFT + TRACK_W * 0.5, spawnY - 56);
+    } else if (pattern === 'pinch') {
+      // Rhythmic airlock doors: minimum center gap stays >= 88px so it is always passable
+      const maxDoorW = (TRACK_W - 88) * 0.5;
+      const minDoorW = 54;
