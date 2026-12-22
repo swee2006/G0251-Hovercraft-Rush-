@@ -888,3 +888,173 @@
         return;
       }
     }
+
+    // Craft forgiving hitbox
+    const hitX = craft.x - 11;
+    const hitY = craft.y - 17;
+    const hitW = 22;
+    const hitH = 34;
+
+    // Update boost pads
+    for (let i = run.boostPads.length - 1; i >= 0; i--) {
+      const pad = run.boostPads[i];
+      pad.y += dy;
+      if (!pad.triggered && rectIntersects(hitX, hitY, hitW, hitH, pad.x, pad.y, pad.w, pad.h)) {
+        pad.triggered = true;
+        run.boostPadTimer = 1.25;
+        run.score += 75 * run.combo;
+        SoundFX.boost();
+        emitParticles(craft.x, craft.y + 10, 14, '#18f2b2', 50, 190, 0.35, 3.2);
+        addPopup(craft.x, craft.y - 28, `TURBO +${75 * run.combo}`, '#18f2b2');
+      }
+      if (pad.y > GAME_H + 120) {
+        run.boostPads.splice(i, 1);
+      }
+    }
+
+    // Update energy orbs
+    for (let i = run.orbs.length - 1; i >= 0; i--) {
+      const orb = run.orbs[i];
+      orb.y += dy;
+      orb.phase += dt * 5;
+      if (!orb.collected) {
+        const dx = orb.x - craft.x;
+        const ddy = orb.y - craft.y;
+        if (dx * dx + ddy * ddy <= 28 * 28) {
+          orb.collected = true;
+          run.orbsCollected += 1;
+          const pts = orb.value * run.combo;
+          run.score += pts;
+          SoundFX.pickup();
+          emitParticles(orb.x, orb.y, 12, '#38e8ff', 45, 160, 0.35, 3);
+          addPopup(orb.x, orb.y - 12, `+${pts}`, '#38e8ff');
+        }
+      }
+      if (orb.collected || orb.y > GAME_H + 80) {
+        run.orbs.splice(i, 1);
+      }
+    }
+
+    // Update obstacles & check collisions
+    const passedWaves = new Set();
+    let hitThisFrame = false;
+
+    for (let i = run.obstacles.length - 1; i >= 0; i--) {
+      const ob = run.obstacles[i];
+      ob.y += dy;
+
+      if (ob.moving) {
+        if (ob.kind === 'rect') {
+          ob.x = ob.baseX + Math.sin(run.elapsed * ob.freq + ob.phase) * ob.amp;
+        } else if (ob.kind === 'pinchLeft') {
+          const t = (Math.sin(run.elapsed * ob.freq + ob.phase) + 1) * 0.5;
+          ob.w = ob.minW + (ob.maxW - ob.minW) * t;
+          ob.x = TRACK_LEFT;
+        } else if (ob.kind === 'pinchRight') {
+          const t = (Math.sin(run.elapsed * ob.freq + ob.phase) + 1) * 0.5;
+          ob.w = ob.minW + (ob.maxW - ob.minW) * t;
+          ob.x = TRACK_RIGHT - ob.w;
+        }
+      }
+
+      // Collision check
+      let collided = false;
+      if (ob.kind === 'circle') {
+        collided = circleIntersectsRect(ob.x, ob.y, ob.r - 2, hitX, hitY, hitW, hitH);
+      } else {
+        collided = rectIntersects(hitX, hitY, hitW, hitH, ob.x, ob.y, ob.w, ob.h);
+      }
+
+      if (collided && !hitThisFrame) {
+        hitThisFrame = true;
+        damageCraft(craft.x, craft.y - 10);
+        if (gameState !== 'playing') return;
+      }
+
+      // Clean gate pass reward
+      const bottomY = ob.kind === 'circle' ? ob.y + ob.r : ob.y + ob.h;
+      if (!ob.passed && bottomY > craft.y + 26) {
+        ob.passed = true;
+        if (run.invulnTimer <= 0 && !passedWaves.has(ob.waveId)) {
+          passedWaves.add(ob.waveId);
+          run.combo = Math.min(5, run.combo + 1);
+          const passPts = 40 * run.combo;
+          run.score += passPts;
+          if (run.combo >= 2) {
+            addPopup(craft.x, craft.y - 40, `CLEAN x${run.combo} +${passPts}`, '#18f2b2');
+          }
+        }
+      }
+
+      if (ob.y > GAME_H + 140) {
+        run.obstacles.splice(i, 1);
+      }
+    }
+
+    // Update particles
+    for (let i = run.particles.length - 1; i >= 0; i--) {
+      const p = run.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) run.particles.splice(i, 1);
+    }
+
+    // Update popups
+    for (let i = run.popups.length - 1; i >= 0; i--) {
+      const pop = run.popups[i];
+      pop.y -= 42 * dt;
+      pop.life -= dt;
+      if (pop.life <= 0) run.popups.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function updateAmbient(dt) {
+    const starSpeedFactor = gameState === 'playing' && run ? run.speed / 280 : 0.65;
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.y += s.speed * starSpeedFactor * dt;
+      if (s.y > GAME_H + 4) {
+        s.y = -4;
+        s.x = Math.random() * GAME_W;
+      }
+    }
+  }
+
+  // ==================== RENDERING ====================
+  function drawBackground(scrollDist, levelCfg) {
+    // Full canvas backdrop
+    ctx.fillStyle = '#050914';
+    ctx.fillRect(0, 0, viewTransform.width, viewTransform.height);
+
+    ctx.save();
+    ctx.translate(viewTransform.offsetX, viewTransform.offsetY);
+    ctx.scale(viewTransform.scale, viewTransform.scale);
+
+    // Outer shoulder void & stars
+    ctx.fillStyle = '#060a16';
+    ctx.fillRect(0, 0, GAME_W, GAME_H);
+
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      ctx.fillStyle = `rgba(140, 210, 255, ${s.alpha})`;
+      ctx.fillRect(s.x, s.y, s.size, s.size * 1.6);
+    }
+
+    // Screen shake offset
+    if (run && run.shakeTimer > 0) {
+      const mag = (run.shakeTimer / 0.3) * 7;
+      ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+    }
+
+    // Track surface gradient
+    const trackGrad = ctx.createLinearGradient(TRACK_LEFT, 0, TRACK_RIGHT, 0);
+    trackGrad.addColorStop(0, '#091326');
+    trackGrad.addColorStop(0.5, levelCfg.trackTint);
+    trackGrad.addColorStop(1, '#091326');
+    ctx.fillStyle = trackGrad;
+    ctx.fillRect(TRACK_LEFT, 0, TRACK_W, GAME_H);
+
+    // Moving horizontal perspective grid lines
